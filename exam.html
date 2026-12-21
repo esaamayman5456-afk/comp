@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ورقة الامتحان الرسمية</title>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+body{margin:0;padding:12px;background:#f4f6f9;font-family:Tahoma,Arial,sans-serif;color:#1a202c}
+.paper{max-width:750px;margin:0 auto;background:#fff;border:2px solid #cbd5e1;border-radius:10px;padding:18px}
+.hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1e293b;padding-bottom:12px;margin-bottom:16px}
+.hdr h2{margin:0 0 4px;font-size:17px}.hdr p{margin:2px 0;font-size:12px;color:#475569;font-weight:bold}
+.timer{width:62px;height:62px;border-radius:50%;border:5px solid #16a34a;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:bold;color:#16a34a;flex-shrink:0}
+.timer.danger{border-color:#dc2626;color:#dc2626;background:#fef2f2}
+.timer span{font-size:19px;line-height:1}.timer small{font-size:10px}
+.qcard{border:1px solid #e2e8f0;border-radius:8px;padding:14px;margin-bottom:15px}
+.qtitle{font-size:15px;font-weight:bold;margin-bottom:10px;line-height:1.5}
+.qimg{max-width:100%;max-height:220px;border-radius:6px;margin-bottom:10px;display:block}
+.opt{display:flex;align-items:center;padding:10px 12px;margin-bottom:7px;border:1.5px solid #cbd5e1;border-radius:6px;cursor:pointer;font-size:14px}
+.opt input{margin-left:9px;transform:scale(1.2)}.opt.sel{background:#eff6ff;border-color:#2563eb;font-weight:bold}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-top:15px;padding-top:12px;border-top:1px solid #e2e8f0}
+.btn{background:#0f172a;color:#fff;border:none;padding:11px 22px;border-radius:6px;font-size:14px;font-weight:bold;cursor:pointer}
+.box{text-align:center;padding:25px 10px}
+textarea{width:100%;height:85px;padding:10px;border:1.5px solid #cbd5e1;border-radius:6px;font-family:inherit;margin:10px 0}
+</style>
+</head>
+<body>
+<div class="paper">
+<div class="hdr" id="hdr" style="display:none"><div class="info"><h2 id="bTitle"></h2><p id="tTitle"></p><p id="sTitle"></p></div><div class="timer" id="tCir"><span id="tTxt">00</span><small>ثانية</small></div></div>
+<div id="area"><div class="box"><h3>⏳ جاري فتح الورقة...</h3></div></div>
+<div class="nav" id="nav" style="display:none"><span id="pInd" style="font-size:13px;font-weight:bold"></span><button class="btn" id="nBtn" onclick="nextP()">التالي ⬅️</button></div>
+</div>
+<script>
+const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : { expand: ()=>{}, close: ()=>{ window.close(); } };
+tg.expand();
+let ex=null,pg=0,ans={},tmr=null,rem=0,fin=false,viol=false;
+async function init(){
+  try{
+    const p=new URLSearchParams(window.location.search);
+    const u=p.get("uid"),t=p.get("token");
+    const r=await fetch(`/api/get_exam?uid=${u}&token=${t}`);
+    const d=await r.json();
+    if(!d.ok){document.getElementById("area").innerHTML=`<div class="box"><h3>⚠️ ${d.error}</h3></div>`;return;}
+    ex=d;ex.uid=u;ex.token=t;
+    document.getElementById("bTitle").innerText=d.bot_name;
+    document.getElementById("tTitle").innerText="إشراف: "+d.teacher_name;
+    document.getElementById("sTitle").innerText="الطالب: "+d.student_name;
+    document.getElementById("hdr").style.display="flex";
+    document.getElementById("nav").style.display="flex";
+    render(0);
+  }catch(e){document.getElementById("area").innerHTML=`<div class="box"><h3>❌ خطأ اتصال: ${e.message}</h3></div>`;}
+}
+function render(idx){
+  clearInterval(tmr);pg=idx;const tot=ex.questions.length,pages=Math.ceil(tot/3),st=idx*3,en=Math.min(st+3,tot);
+  document.getElementById("pInd").innerText=`صفحة ${idx+1} من ${pages}`;
+  document.getElementById("nBtn").innerText=(idx===pages-1)?"✅ تسليم الورقة":"التالي ⬅️";
+  let h="",pt=0;
+  for(let i=st;i<en;i++){
+    const q=ex.questions[i];pt+=(q.time_limit||20);
+    h+=`<div class="qcard"><div class="qtitle">س${i+1}: ${q.question}</div>`;
+    if(q.image_url)h+=`<img src="${q.image_url}" class="qimg">`;
+    q.options.forEach((o,oi)=>{
+      const c=(ans[i]===oi)?"checked":"",s=(ans[i]===oi)?"sel":"";
+      h+=`<label class="opt ${s}" id="l_${i}_${oi}"><input type="radio" name="q${i}" ${c} onchange="sel(${i},${oi},${q.options.length})"><span>${o}</span></label>`;
+    });
+    h+=`</div>`;
+  }
+  document.getElementById("area").innerHTML=h;window.scrollTo(0,0);
+  rem=pt;updT();tmr=setInterval(()=>{rem--;updT();if(rem<=0){clearInterval(tmr);nextP();}},1000);
+}
+function sel(qi,oi,len){ans[qi]=oi;for(let k=0;k<len;k++)document.getElementById(`l_${qi}_${k}`)?.classList.remove("sel");document.getElementById(`l_${qi}_${oi}`)?.classList.add("sel");}
+function updT(){const c=document.getElementById("tCir");document.getElementById("tTxt").innerText=rem>0?rem:0;rem<=10?c.classList.add("danger"):c.classList.remove("danger");}
+function nextP(){clearInterval(tmr);const pages=Math.ceil(ex.questions.length/3);pg<pages-1?render(pg+1):subEx();}
+async function subEx(){
+  if(fin)return;fin=true;clearInterval(tmr);document.getElementById("nav").style.display="none";document.getElementById("hdr").style.display="none";
+  document.getElementById("area").innerHTML=`<div class="box"><h3>⏳ جاري تسليم الورقة...</h3></div>`;
+  await fetch("/api/submit_exam",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({uid:ex.uid,token:ex.token,answers:ans})});
+  document.getElementById("area").innerHTML=`<div class="box"><h2>✅ تم التسليم بنجاح</h2><p>أُرسلت نتيجتك للبوت.</p><button class="btn" onclick="tg.close()">عرض النتيجة</button></div>`;
+}
+function lockExit(){
+  if(fin||viol||!ex)return;viol=true;clearInterval(tmr);document.getElementById("nav").style.display="none";document.getElementById("hdr").style.display="none";
+  fetch("/api/report_exit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({uid:ex.uid,token:ex.token,page:pg+1,reason:""})});
+  document.getElementById("area").innerHTML=`<div class="box"><h2 style="color:#dc2626">🚫 تم إيقاف الامتحان!</h2><p>خرجت من ورقة الامتحان. اكتب سبب خروجك للإدارة:</p><textarea id="exc"></textarea><button class="btn" onclick="sendExc()">📩 إرسال العذر</button></div>`;
+}
+async function sendExc(){
+  const r=document.getElementById("exc").value.trim();if(!r)return alert("اكتب السبب أولاً");
+  await fetch("/api/report_exit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({uid:ex.uid,token:ex.token,page:pg+1,reason:r})});
+  document.getElementById("area").innerHTML=`<div class="box"><h3>⏳ تم إرسال عذرك للإدارة</h3><button class="btn" onclick="tg.close()">إغلاق</button></div>`;
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)lockExit();});
+window.addEventListener("blur",()=>lockExit());
+init();
+</script>
+</body>
+</html>
